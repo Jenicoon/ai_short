@@ -1359,3 +1359,4 @@ h3.sub { font-size: clamp(20px, 2.3vw, 24px); color: var(--accent); font-weight:
   .hk-lv { width: 18px; }
   .hk-tally { margin-left: 0; width: 100%; }
 }
+.hk-filter .t.base { color: var(--muted); font-weight: 600; }

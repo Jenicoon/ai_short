@@ -341,15 +341,18 @@
     // 작품 골라 보기
     var fb = $('#hookFilter');
     if (fb) {
-      fb.innerHTML = '<button type="button" data-id="all" aria-pressed="true">전체 비교</button>' + ORDER.map(function (id) {
-        return '<button type="button" data-id="' + id + '" aria-pressed="false"><span class="zh">' + esc(SHORT[id]) + '</span> <span class="t ' + (isAI(id) ? 'ai">AI' : 'real">실사') + '</span></button>';
-      }).join('');
-      fb.addEventListener('click', function (e) {
-        var b = e.target.closest('button'); if (!b) return;
-        var pick = b.getAttribute('data-id');
-        $$('button', fb).forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      // 처음에는 기준작 하나만 보여 화면을 가볍게, '전체 비교'는 맨 끝에
+      fb.innerHTML = ORDER.map(function (id) {
+        return '<button type="button" data-id="' + id + '" aria-pressed="false"><span class="zh">' + esc(SHORT[id]) + '</span> <span class="t ' + (isAI(id) ? 'ai">AI' : 'real">실사') + '</span>' + (id === 'yishuangshou' ? ' <span class="t base">기준작</span>' : '') + '</button>';
+      }).join('') + '<button type="button" data-id="all" aria-pressed="false">전체 비교</button>';
+      var pickHook = function (pick) {
+        $$('button', fb).forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-id') === pick ? 'true' : 'false'); });
         $$('.hk-row', hooksBox).forEach(function (r) { r.hidden = pick !== 'all' && r.getAttribute('data-id') !== pick; });
+      };
+      fb.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (b) pickHook(b.getAttribute('data-id'));
       });
+      pickHook(byId.yishuangshou ? 'yishuangshou' : 'all');
     }
   })();
 
