@@ -286,17 +286,72 @@
   window.addEventListener('resize', function () { clearTimeout(rT); rT = setTimeout(function () { var w = ($('#chartReversal') || {}).clientWidth; if (w && w !== lastW) { lastW = w; drawCharts(); } }, 150); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawCharts);
 
-  /* 차트 3: 회차 끝 갈고리 */
+  /* 차트 3: 회차 끝 갈고리. 요약 카드, 작품 고르기, 작품별 흐름 카드 (수치는 comparison.json에서 직접 셈) */
   var hooksBox = $('#hooks');
-  if (hooksBox) ['yishuangshou', 'guancheng', 'chixie', 'xiaozhen'].forEach(function (id) {
-    var w = byId[id]; if (!w) return;
-    var chips = w.ending_hooks_ep1_5.map(function (h, k) {
-      var label = h.replace(/\(.*\)/, '');
-      var cls = (label === '대결' || label === '위기') ? 'strong' : (label === '여운' ? 'soft' : '');
-      return '<div class="chip ' + cls + '"><span class="ep">' + (k + 1) + '화</span>' + esc(label) + '</div>';
+  if (hooksBox) (function () {
+    var HK = [
+      { k: 'strong', name: '대결, 위기', desc: '다음 화로 끊어 넘김', lv: 3, labels: ['대결', '위기'] },
+      { k: 'mid', name: '폭로, 암시, 예고', desc: '궁금증을 남김', lv: 2, labels: ['폭로', '폭로 암시', '폭로 위기', '미스터리', '다음 날 예고'] },
+      { k: 'dev', name: '전개', desc: '회귀, 만남, 탐색', lv: 1, labels: ['회귀', '만남', '탐색'] },
+      { k: 'linger', name: '여운', desc: '표정과 감정으로 끊음', lv: 0, labels: ['여운'] }
+    ];
+    var ORDER = ['yishuangshou', 'guancheng', 'chixie', 'xiaozhen'].filter(function (id) { return byId[id] && byId[id].ending_hooks_ep1_5; });
+    var clean = function (h) { return h.replace(/\s*\(.*\)\s*/, '').trim(); };
+    var show = function (h) { var m = /^(.*?)\((.*)\)$/.exec(h); return m ? m[1].trim() + ', ' + m[2] : h; };
+    var catOf = function (h) { var c = clean(h); for (var n = 0; n < HK.length; n++) if (HK[n].labels.indexOf(c) >= 0) return HK[n]; return HK[2]; };
+    var isAI = function (id) { return byId[id].production === 'AI'; };
+
+    // 요약 카드: AI 묶음과 실사 묶음
+    function tally(ids) {
+      var t = { total: 0, cat: {}, label: {} };
+      ids.forEach(function (id) { byId[id].ending_hooks_ep1_5.forEach(function (h) {
+        var c = catOf(h).k, l = clean(h); t.total++; t.cat[c] = (t.cat[c] || 0) + 1; t.label[l] = (t.label[l] || 0) + 1;
+      }); });
+      return t;
+    }
+    function bar(t) {
+      return '<div class="hk-bar" aria-hidden="true">' + HK.map(function (c) { var n = t.cat[c.k] || 0; return n ? '<i class="c-' + c.k + '" style="width:' + (n / t.total * 100) + '%"></i>' : ''; }).join('') + '</div>' +
+        '<div class="hk-bar-l">' + HK.filter(function (c) { return t.cat[c.k]; }).map(function (c) { return '<span><i class="c-' + c.k + '"></i>' + c.name + ' ' + t.cat[c.k] + '</span>'; }).join('') + '</div>';
+    }
+    function sumCard(ids, kind, cats, head) {
+      var t = tally(ids), hit = 0, parts = [];
+      cats.forEach(function (k) { hit += t.cat[k] || 0; HK.filter(function (c) { return c.k === k; })[0].labels.forEach(function (l) { if (t.label[l]) parts.push(l + ' ' + t.label[l]); }); });
+      var pct = Math.round(hit / t.total * 100);
+      return '<div class="hk-card ' + kind + '"><div class="hk-top"><span class="badge ' + (kind === 'ai' ? 'ai">AI ' : 'real">실사 ') + ids.length + '편</span><span class="hk-n">엔딩 ' + t.total + '개</span></div>' +
+        '<div class="hk-big"><b>' + pct + '<small>%</small></b><span>' + head + '</span></div>' +
+        '<p>' + t.total + '개 중 ' + hit + '개. ' + parts.join(', ') + '</p>' + bar(t) + '</div>';
+    }
+    var aiIds = ORDER.filter(isAI), realIds = ORDER.filter(function (id) { return !isAI(id); });
+    var sum = $('#hookSum');
+    if (sum) sum.innerHTML = sumCard(aiIds, 'ai', ['strong'], '대결이나 위기로 끊음') + sumCard(realIds, 'real', ['linger', 'mid'], '여운이나 폭로 암시로 끊음');
+    var lg = $('#hookLegend');
+    if (lg) lg.innerHTML = HK.map(function (c) { return '<span><i class="c-' + c.k + '"></i><b>' + c.name + '</b> ' + c.desc + '</span>'; }).join('');
+
+    // 작품별 흐름 카드
+    hooksBox.innerHTML = ORDER.map(function (id) {
+      var w = byId[id], hs = w.ending_hooks_ep1_5, strong = hs.filter(function (h) { return catOf(h).k === 'strong'; }).length;
+      return '<div class="hk-row' + (isAI(id) ? '' : ' real') + '" data-id="' + id + '">' +
+        '<div class="hk-head"><span class="name">' + esc(SHORT[id]) + '</span><span class="badge ' + (isAI(id) ? 'ai">AI' : 'real">실사') + '</span>' +
+        '<span class="hk-tally">대결, 위기 <b>' + strong + '</b> / ' + hs.length + '화</span></div>' +
+        '<ol class="hk-eps">' + hs.map(function (h, k) { var c = catOf(h);
+          return '<li class="c-' + c.k + '"><span class="hk-lv" style="--lv:' + c.lv + '" aria-hidden="true"></span><span class="hk-pill"><span class="ep">' + (k + 1) + '화</span>' + esc(show(h)) + '</span></li>';
+        }).join('') + '</ol></div>';
     }).join('');
-    hooksBox.appendChild(el('div', { class: 'row' }, '<div class="name">' + esc(SHORT[id]) + '<span class="badge ' + (w.production === 'AI' ? 'ai' : 'real') + '">' + (w.production === 'AI' ? 'AI' : '실사') + '</span></div><div class="chips">' + chips + '</div>'));
-  });
+
+    // 작품 골라 보기
+    var fb = $('#hookFilter');
+    if (fb) {
+      fb.innerHTML = '<button type="button" data-id="all" aria-pressed="true">전체 비교</button>' + ORDER.map(function (id) {
+        return '<button type="button" data-id="' + id + '" aria-pressed="false"><span class="zh">' + esc(SHORT[id]) + '</span> <span class="t ' + (isAI(id) ? 'ai">AI' : 'real">실사') + '</span></button>';
+      }).join('');
+      fb.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        var pick = b.getAttribute('data-id');
+        $$('button', fb).forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        $$('.hk-row', hooksBox).forEach(function (r) { r.hidden = pick !== 'all' && r.getAttribute('data-id') !== pick; });
+      });
+    }
+  })();
 
   /* ---------- 상영관 ---------- */
   var YT = '3F80jCzxyj4';
